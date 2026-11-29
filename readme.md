@@ -3,6 +3,9 @@
 Minimale Todo-REST-API auf Basis von ASP.NET Core Minimal APIs (.NET 10), gebaut als
 schlankes, produktionsnahes Container-Image mit Native AOT.
 
+Aufbau von `Program.cs`, AOT-Schalter im csproj, Endpunkte, Konfiguration, Logging, Health-Checks
+und Tests beschreibt [dotnetrest/dotnetrest.md](dotnetrest/dotnetrest.md).
+
 ## Projektstruktur
 
 ```
@@ -15,6 +18,7 @@ dotnetrest/
 ├── appsettings.json                 # Basis-Konfiguration (Prod)
 ├── appsettings.Development.json     # Override für lokale Entwicklung
 ├── dotnetrest.csproj
+├── dotnetrest.md                   # Erklärung von Program.cs, csproj, Endpunkten und Konfiguration
 ├── Dockerfile
 dotnetrest.Tests/                   # Integrationstests (xUnit v3, WebApplicationFactory)
 ├── TodoApiFactory.cs                # startet die App in-memory mit fester Uhrzeit (FakeTimeProvider)
@@ -40,7 +44,7 @@ k8s/
 | GET     | `/health/ready`  | Readiness-Probe (K8s)           |
 | GET     | `/openapi/v1.json` | OpenAPI-Doku (nur in Development) |
 
-Schreibende Endpunkte (POST/PUT/DELETE) sind aktuell nicht implementiert — die
+Schreibende Endpunkte (POST/PUT/DELETE) sind aktuell nicht implementiert, die
 `TodoService`-Daten sind rein statisch für Demo-Zwecke.
 
 ### OpenAPI
@@ -130,9 +134,9 @@ gemountet unter `/app/config`, siehe `k8s/deployment.yaml`). Eigene Werte dort
 anpassen oder die ConfigMap weglassen, wenn die Image-Defaults ausreichen.
 
 Der Namespace ist mit `istio-injection: enabled` gelabelt und die
-`PeerAuthentication` erzwingt STRICT-mTLS zwischen den Sidecars — Details,
+`PeerAuthentication` erzwingt STRICT-mTLS zwischen den Sidecars. Details,
 Voraussetzungen (Istio muss im Cluster installiert sein) und Troubleshooting
-in [`k8s/kubernetes-deployment.md`](k8s/kubernetes-deployment.md).
+stehen in [`k8s/kubernetes-deployment.md`](k8s/kubernetes-deployment.md).
 
 ## Warum Native AOT?
 
@@ -140,7 +144,7 @@ Statt eines JIT-basierten `dotnet`-Runtime-Images wird die App zu nativem
 Maschinencode kompiliert (`PublishAot=true` in der `.csproj`). Das bringt für den
 Container-Betrieb:
 
-- **Schnellerer Kaltstart** (Millisekunden statt Sekunden) — relevant bei
+- **Schnellerer Kaltstart** (Millisekunden statt Sekunden), relevant bei
   Scale-to-Zero / häufigen Neustarts (K8s, Cloud Run, etc.)
 - **Kleineres Image**, da keine .NET-Runtime mitgeliefert werden muss, sondern nur
   das kompilierte Binary + OS-Bibliotheken (`runtime-deps`-Basisimage)
@@ -149,7 +153,7 @@ Container-Betrieb:
 Preis dafür: kein Reflection zur Laufzeit, daher `CreateSlimBuilder()` +
 JSON-Source-Generator (`AppJsonSerializerContext`) statt Standard-Serializer.
 
-## Dockerfile — Design-Entscheidungen
+## Design-Entscheidungen im Dockerfile
 
 - **Multi-Stage-Build**: Build-Stage (`sdk:10.0-aot`, enthält die für AOT nötige
   Clang-Toolchain) und Runtime-Stage (`runtime-deps:10.0`, keine .NET-Runtime)
@@ -162,40 +166,23 @@ JSON-Source-Generator (`AppJsonSerializerContext`) statt Standard-Serializer.
   damit auch bei einem Cache-Miss (z.B. nach `git clean` oder auf einem neuen
   Build-Agent) nicht jedes Mal alle Pakete erneut aus dem Netz geladen werden.
 - **`.dockerignore`**: verhindert, dass lokale `bin/`, `obj/`, `.git/` etc. in den
-  Build-Context gelangen — sonst bläht das den Context auf und es können stale
+  Build-Context gelangen. Sonst bläht das den Context auf und es können stale
   lokale Build-Artefakte in den Publish-Schritt einfließen.
 - **Non-root User** (`USER $APP_UID`): begrenzt den Schaden im Fall einer
   Container-Escape/RCE-Schwachstelle.
 - **`DOTNET_EnableDiagnostics=0`**: deaktiviert Diagnose-Pipes (Debugger-Attach,
-  Profiling) — unnötiger Angriffsvektor/Overhead in Produktion.
+  Profiling), die in Produktion nur Angriffsfläche und Overhead bringen.
 - **Port 8080 statt 80**: liegt über 1024, damit der non-root User ihn binden
   darf, ohne zusätzliche Capabilities zu benötigen.
 - **Exec-Form beim `ENTRYPOINT`**: das Binary läuft als PID 1 und bekommt Signale
-  (z.B. `SIGTERM` bei `kubernetes stop`) direkt, ohne Shell-Zwischenschicht — dadurch
+  (z.B. `SIGTERM` bei `kubernetes stop`) direkt, ohne Shell-Zwischenschicht. Dadurch
   reagiert der Container sauber auf Graceful Shutdown.
 - **OCI-Labels** (`org.opencontainers.image.*`): machen im Image nachvollziehbar,
-  aus welchem Repo/Commit es gebaut wurde — wichtig für Traceability in Registry
+  aus welchem Repo/Commit es gebaut wurde, wichtig für Traceability in Registry
   und CI/CD-Pipeline. `REVISION` wird beim Build gesetzt (siehe `docker build`
   oben unter "Docker run").
 
-## Konfiguration — Design-Entscheidungen
+## Konfiguration und Logging
 
-- **JSON-Konsolen-Logging in Produktion** (`Program.cs`,
-  `builder.Logging.AddJsonConsole()` außerhalb von Development): strukturierte
-  Logs lassen sich direkt von Log-Aggregatoren (Loki, ELK, Cloud-Provider-Logging)
-  parsen, ohne Regex-Gefummel. Lokal (Development) bleibt das lesbarere
-  `simple`-Format. `Logging:Console:FormatterName` in den appsettings wirkt mit
-  `CreateSlimBuilder` nicht: Der Slim-Builder ruft intern `AddSimpleConsole()` auf,
-  das den Formatter fest auf `simple` setzt.
-- **Kestrel-Limits** (`MaxRequestBodySize`, `MaxConcurrentConnections`): schützt
-  vor überdimensionierten Requests bzw. Verbindungs-Exhaustion, bevor ein
-  vorgelagerter Reverse Proxy/Ingress überhaupt greift.
-- **`AddProblemDetails()` + `UseExceptionHandler()`** (`Program.cs`): unbehandelte
-  Exceptions liefern dadurch einen RFC-7807-konformen `ProblemDetails`-Body statt
-  eines nackten, inhaltslosen 500ers — wichtig für Clients, die Fehler
-  maschinell auswerten.
-- **Health-Checks** (`/health/live`, `/health/ready`): getrennte Endpunkte für
-  Liveness (Prozess läuft) und Readiness (Prozess kann Traffic annehmen), wie es
-  Kubernetes-Probes erwarten. Aktuell prüfen beide nur statisch `Healthy()` — bei
-  externen Abhängigkeiten (DB, Message-Broker) müssten sie das jeweils real
-  prüfen.
+JSON-Konsolen-Logging außerhalb von Development, Kestrel-Limits, `ProblemDetails` und die
+Health-Checks beschreibt [dotnetrest/dotnetrest.md](dotnetrest/dotnetrest.md).
