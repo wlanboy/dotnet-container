@@ -1,0 +1,7 @@
+apiVersion: v2
+name: dotnetrest
+description: Minimale Todo-REST-API (.NET 10, Native AOT)
+type: application
+version: 0.1.0
+# Muss zu <Version> in dotnetrest/dotnetrest.csproj passen. Image-Tag nur, wenn image.tag leer ist.
+appVersion: "1.0.0"

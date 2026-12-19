@@ -1,0 +1,9 @@
+{{- if .Values.appsettings }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Values.deploymentName }}-config
+data:
+  appsettings.Production.json: |
+    {{- toPrettyJson .Values.appsettings | nindent 4 }}
+{{- end }}

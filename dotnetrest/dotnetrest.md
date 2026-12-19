@@ -80,11 +80,11 @@ Ein Todo ohne Fälligkeitsdatum liefert `"dueBy": null`.
 Die Konfiguration kommt aus diesen Quellen, von niedriger zu hoher Priorität:
 
 1. `appsettings.json` aus dem Image und die Datei zur Environment, falls vorhanden (`appsettings.Development.json` lokal),
-2. `/app/config/appsettings.Production.json` als optionales Overlay, in Kubernetes aus der ConfigMap in `k8s/configmap.yaml`,
+2. `/app/config/appsettings.Production.json` als optionales Overlay, in Kubernetes aus der ConfigMap, die das Helm-Chart aus dem Value `appsettings` erzeugt,
 3. Environment-Variablen,
 4. Kommandozeilen-Argumente.
 
-Das Overlay lädt `Program.cs` mit `reloadOnChange: false`. Laut Kommentar rollt Kubernetes ConfigMap-Updates über einen Tausch des `..data`-Symlinks aus, den der `FileSystemWatcher` meist nicht bemerkt, und die Kestrel-Limits liest Kestrel ohnehin nur beim Start. Nach einer Änderung an der ConfigMap ist deshalb `kubectl rollout restart` nötig.
+Das Overlay lädt `Program.cs` mit `reloadOnChange: false`. Laut Kommentar rollt Kubernetes ConfigMap-Updates über einen Tausch des `..data`-Symlinks aus, den der `FileSystemWatcher` meist nicht bemerkt, und die Kestrel-Limits liest Kestrel ohnehin nur beim Start. Das Helm-Chart setzt deshalb eine Checksumme der ConfigMap als Pod-Annotation, sodass `helm upgrade` die Pods bei Änderungen neu ausrollt.
 
 `appsettings.json` setzt diese Werte:
 
@@ -96,7 +96,7 @@ Das Overlay lädt `Program.cs` mit `reloadOnChange: false`. Laut Kommentar rollt
 | `Kestrel:Limits:MaxRequestBodySize` | `1048576` (1 MiB) |
 | `Kestrel:Limits:MaxConcurrentConnections` | `100` |
 
-Die Kestrel-Limits begrenzen Request-Größe und Verbindungszahl schon in der App, bevor ein vorgelagerter Reverse Proxy oder Ingress eingreift. Die Beispiel-ConfigMap in `k8s/configmap.yaml` hebt `MaxConcurrentConnections` auf 500 und setzt das Default-Log-Level auf `Warning`.
+Die Kestrel-Limits begrenzen Request-Größe und Verbindungszahl schon in der App, bevor ein vorgelagerter Reverse Proxy oder Ingress eingreift. Die `appsettings` in `dotnetrest-chart/values.yaml` heben `MaxConcurrentConnections` auf 500 und setzt das Default-Log-Level auf `Warning`.
 
 Den HTTP-Port setzt das Dockerfile über `ASPNETCORE_HTTP_PORTS=8080`. Lokal gilt die `applicationUrl` aus `launchSettings.json`, also Port 5230.
 
@@ -108,7 +108,7 @@ Die Einstellung `Logging:Console:FormatterName` in den appsettings hat mit dem S
 
 ## Health-Checks und Fehlerbehandlung
 
-Kubernetes erwartet getrennte Endpunkte für Liveness (der Prozess läuft) und Readiness (der Prozess kann Traffic annehmen). `AddHealthChecks()` registriert dafür zwei Checks, `live` und `ready`, die beide fest `HealthCheckResult.Healthy()` zurückgeben. `MapHealthChecks` filtert über das Tag, sodass `/health/live` nur den Check `live` und `/health/ready` nur den Check `ready` ausführt. `k8s/deployment.yaml` nutzt `/health/ready` als Readiness-Probe und `/health/live` als Liveness-Probe auf Port 8080.
+Kubernetes erwartet getrennte Endpunkte für Liveness (der Prozess läuft) und Readiness (der Prozess kann Traffic annehmen). `AddHealthChecks()` registriert dafür zwei Checks, `live` und `ready`, die beide fest `HealthCheckResult.Healthy()` zurückgeben. `MapHealthChecks` filtert über das Tag, sodass `/health/live` nur den Check `live` und `/health/ready` nur den Check `ready` ausführt. Das Helm-Chart nutzt `/health/ready` als Readiness-Probe und `/health/live` als Liveness-Probe auf Port 8080.
 
 Externe Abhängigkeiten gibt es nicht, deshalb prüft keiner der Checks etwas Reales. Eine Datenbank oder ein Message-Broker bräuchte einen eigenen Check mit dem Tag `ready`.
 

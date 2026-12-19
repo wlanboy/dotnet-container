@@ -34,12 +34,18 @@ FROM mcr.microsoft.com/dotnet/runtime-deps:10.0 AS runtime
 WORKDIR /app
 
 # OCI-Labels für Traceability in Registry/Pipeline (welcher Commit/Repo steckt im Image)
-# REVISION wird beim Build via --build-arg REVISION=$(git rev-parse HEAD) gesetzt
+# REVISION wird beim Build via --build-arg REVISION=$(git rev-parse HEAD) gesetzt.
+# version muss zu <Version> in dotnetrest.csproj passen, licenses zur LICENSE-Datei,
+# base.name zum FROM dieser Stage.
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="dotnetrest" \
       org.opencontainers.image.description="Minimal Todo REST API (.NET 10, Native AOT)" \
+      org.opencontainers.image.version="1.0.0" \
+      org.opencontainers.image.vendor="wlanboy" \
       org.opencontainers.image.source="https://github.com/wlanboy/dotnet-container" \
-      org.opencontainers.image.revision="${REVISION}"
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.base.name="mcr.microsoft.com/dotnet/runtime-deps:10.0"
 
 # Deaktiviert Diagnose-Pipes/EventPipe (Debugger-Attach, Profiling) -
 # unnötiger Angriffsvektor/Overhead in Produktion

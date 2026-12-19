@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Values.service.name }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app: {{ .Values.deploymentName }}
+  ports:
+    # Name "http" lässt Istio das Protokoll erkennen (L7 statt TCP-Passthrough)
+    - name: http
+      port: {{ .Values.service.port }}
+      targetPort: http

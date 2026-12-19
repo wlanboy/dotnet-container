@@ -24,14 +24,12 @@ dotnetrest.Tests/                   # Integrationstests (xUnit v3, WebApplicatio
 ├── TodoApiFactory.cs                # startet die App in-memory mit fester Uhrzeit (FakeTimeProvider)
 ├── TodoEndpointsTests.cs            # /todos, /todos/{id} (200/404), JSON-Format
 ├── HealthEndpointsTests.cs          # /health/live, /health/ready
-k8s/
-├── namespace.yaml                   # Namespace mit istio-injection=enabled
-├── deployment.yaml                  # Deployment: 2 Replicas, Probes, Ressourcen, Security-Context
-├── pdb.yaml                         # PodDisruptionBudget (minAvailable: 1)
-├── configmap.yaml                   # Beispiel-Overlay für appsettings.Production.json
-├── service.yaml                     # ClusterIP-Service (Voraussetzung für Istio)
-├── peerauthentication.yaml          # Erzwingt mTLS STRICT im Namespace
-├── kubernetes-deployment.md         # Schritt-für-Schritt-Anleitung (Istio-ready)
+dotnetrest-chart/                   # Helm-Chart (Istio, Traefik oder ohne Ingress)
+├── Chart.yaml                       # appVersion = <Version> aus dotnetrest.csproj, Image-Tag latest
+├── values.yaml                      # Replicas, Ressourcen, Probes, Shutdown, appsettings-Overlay
+├── values-istio.yaml / values-traefik.yaml
+├── templates/                       # Deployment, Service, ConfigMap, PDB, Istio-/Traefik-Ressourcen
+├── dotnetrest-chart.md              # Values, Installation, Prüfen
 ```
 
 ## Endpunkte
@@ -112,7 +110,7 @@ docker build --build-arg REVISION=$(git rev-parse HEAD) -t dotnetrest ./dotnetre
 # ohne Overlay - appsettings.json aus dem Image greift
 docker run --rm -p 8080:8080 dotnetrest
 
-# mit lokalem Overlay, analog zum ConfigMap-Mount in k8s/deployment.yaml
+# mit lokalem Overlay, analog zum ConfigMap-Mount aus dem Helm-Chart
 docker run --rm -p 8080:8080 \
   -v "$(pwd)/appsettings.Production.json:/app/config/appsettings.Production.json:ro" \
   dotnetrest
@@ -121,22 +119,16 @@ docker run --rm -p 8080:8080 \
 ### Kubernetes
 
 ```bash
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -n dotnetrest -f k8s/configmap.yaml   # optional - ohne ConfigMap greift appsettings.json aus dem Image
-kubectl apply -n dotnetrest -f k8s/deployment.yaml
-kubectl apply -n dotnetrest -f k8s/pdb.yaml
-kubectl apply -n dotnetrest -f k8s/service.yaml
-kubectl apply -n dotnetrest -f k8s/peerauthentication.yaml
+kubectl create namespace dotnetrest
+kubectl label namespace dotnetrest istio-injection=enabled --overwrite
+helm upgrade --install dotnetrest ./dotnetrest-chart -n dotnetrest -f dotnetrest-chart/values-istio.yaml
 ```
 
-`k8s/configmap.yaml` ist ein Beispiel-Overlay (Key `appsettings.Production.json`,
-gemountet unter `/app/config`, siehe `k8s/deployment.yaml`). Eigene Werte dort
-anpassen oder die ConfigMap weglassen, wenn die Image-Defaults ausreichen.
-
-Der Namespace ist mit `istio-injection: enabled` gelabelt und die
-`PeerAuthentication` erzwingt STRICT-mTLS zwischen den Sidecars. Details,
-Voraussetzungen (Istio muss im Cluster installiert sein) und Troubleshooting
-stehen in [`k8s/kubernetes-deployment.md`](k8s/kubernetes-deployment.md).
+Das Overlay für `/app/config/appsettings.Production.json` steht als YAML-Objekt unter `appsettings` in
+`dotnetrest-chart/values.yaml`. Mit `--set appsettings=null` entfällt es, dann gilt die `appsettings.json`
+aus dem Image. Bei `ingress.controller: istio` erzwingt eine `PeerAuthentication` STRICT-mTLS im Namespace.
+Values, Traefik-Variante, lokaler Test mit kind und Troubleshooting stehen in
+[`dotnetrest-chart/dotnetrest-chart.md`](dotnetrest-chart/dotnetrest-chart.md).
 
 ## Warum Native AOT?
 

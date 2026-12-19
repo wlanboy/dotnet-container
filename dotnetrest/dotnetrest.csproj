@@ -2,6 +2,8 @@
 
   <PropertyGroup>
     <!-- Muss zur .NET-Version der Docker-Images (sdk:10.0-aot / runtime-deps:10.0) passen -->
+    <!-- Quelle für das OCI-Label version im Dockerfile und den Image-Tag im Helm-Chart (appVersion) -->
+    <Version>1.0.0</Version>
     <TargetFramework>net10.0</TargetFramework>
     <!-- Native AOT erzeugt plattformspezifische Binaries statt portablem IL -> jede Zielplattform muss hier stehen; Docker-Build nutzt konkret linux-x64 -->
     <!-- win-x64;win-arm64;osx-arm64;linux-x64;linux-arm64;linux-musl-x64 -->
@@ -34,6 +36,10 @@
          Nicht in den Publish-Ordner (und damit nicht ins Image) kopieren; die Datei bleibt
          unter bin/ bzw. obj/ erhalten, falls Symbole für Crash-Analysen gebraucht werden -->
     <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+
+    <!-- Trim- und AOT-Warnungen (IL2xxx, IL3xxx) zeigen Code, der im nativen Binary zur Laufzeit
+         fehlschlägt. Als Fehler brechen sie schon dotnet build ab, nicht erst den Publish im Image. -->
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

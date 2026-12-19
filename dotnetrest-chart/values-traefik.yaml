@@ -1,0 +1,6 @@
+ingress:
+  controller: traefik
+
+# Das Zertifikat nutzt nur das Istio-Gateway
+certManager:
+  enabled: false

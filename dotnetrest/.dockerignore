@@ -9,3 +9,7 @@ obj/
 .idea/
 *.user
 *.swp
+*.md
+*.http
+Dockerfile
+.dockerignore

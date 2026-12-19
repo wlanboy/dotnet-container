@@ -1,0 +1,126 @@
+image:
+  repository: wlanboy/dotnet-container
+  # latest folgt dem jüngsten Build aus dockerpublish.yml. Leer: appVersion aus Chart.yaml.
+  tag: latest
+  # Always, weil IfNotPresent bei einem wandernden Tag das alte Image vom Node weiterverwendet
+  pullPolicy: Always
+
+# Bei replicaCount > 1 rendert das Chart PDB und topologySpreadConstraints
+replicaCount: 2
+deploymentName: dotnetrest
+
+service:
+  name: dotnetrest
+  type: ClusterIP
+  port: 8080
+  # ASPNETCORE_HTTP_PORTS im Dockerfile
+  targetPort: 8080
+
+# Overlay für /app/config/appsettings.Production.json (siehe Program.cs). Rangiert über der
+# appsettings.json aus dem Image, aber unter Environment-Variablen. Leer ({}): keine ConfigMap,
+# die appsettings.json aus dem Image gilt. Die App liest die Datei nur beim Start
+# (reloadOnChange: false), die Checksumme am Pod sorgt bei Änderungen für einen Rollout.
+appsettings:
+  Logging:
+    LogLevel:
+      Default: Warning
+      Microsoft.AspNetCore: Warning
+  Kestrel:
+    Limits:
+      MaxRequestBodySize: 1048576
+      MaxConcurrentConnections: 500
+
+shutdown:
+  # Wartezeit im preStop-Hook, bis Service und Ingress den Pod aus dem Routing genommen haben
+  preStopSeconds: 10
+  # HostOptions.ShutdownTimeout in Program.cs, beide Werte gemeinsam ändern
+  appSeconds: 30
+  # Puffer vor dem SIGKILL
+  bufferSeconds: 5
+# Leer: Summe aus shutdown.*. Ein expliziter Wert überschreibt die Berechnung.
+terminationGracePeriodSeconds:
+
+# Nur bei replicaCount > 1 gerendert, ein Node-Drain nimmt nie alle Pods gleichzeitig weg
+podDisruptionBudget:
+  minAvailable: 1
+
+# Nur bei replicaCount > 1: Pods bevorzugt auf verschiedene Nodes verteilen
+topologySpread:
+  enabled: true
+  whenUnsatisfiable: ScheduleAnyway
+
+# Gemessen: 11-18 MiB RSS unter Last (docker), memory.peak 24 MiB in kind mit fortio.
+# Der Istio-Sidecar hat eigene Werte, die hier nicht mitzählen.
+# GC: Workstation-GC (Default), Heap-Limit 75 % des Memory-Limits, keine DOTNET_GC*-Variablen.
+resources:
+  requests:
+    cpu: "50m"
+    memory: "32Mi"
+  limits:
+    cpu: "1"
+    memory: "96Mi"
+
+# Native AOT startet in Millisekunden, daher keine startupProbe.
+# Liveness reagiert langsamer als Readiness: ein kurz überlasteter Pod fällt erst aus dem
+# Service, bevor er neu gestartet wird.
+probes:
+  liveness:
+    path: /health/live
+    initialDelaySeconds: 0
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+  readiness:
+    path: /health/ready
+    initialDelaySeconds: 0
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 3
+
+# UID/GID 1654 = Benutzer app aus den .NET-Images ($APP_UID im Dockerfile)
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1654
+  runAsGroup: 1654
+  fsGroup: 1654
+  seccompProfile:
+    type: RuntimeDefault
+
+# Die App schreibt nicht ins Dateisystem (DOTNET_EnableDiagnostics=0 verhindert auch die
+# Diagnose-Sockets in /tmp), daher kein emptyDir für /tmp nötig.
+securityContext:
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop:
+      - ALL
+
+ingress:
+  # istio | traefik | none
+  controller: istio
+  hosts:
+    - dotnetrest.tp.lan
+    - dotnetrest.gmk.lan
+    - dotnetrest.localhost
+
+istio:
+  gatewayName: dotnetrest-gw
+  # Namespace des Ingress-Gateways, dort legt cert-manager das TLS-Secret ab
+  gatewayNamespace: istio-ingress
+  tls:
+    secretName: dotnetrest-tls
+
+traefik:
+  entryPoints:
+    - web
+    - websecure
+
+certManager:
+  enabled: true
+  issuerRef:
+    kind: ClusterIssuer
+    name: local-ca-issuer
+  dnsNames:
+    - dotnetrest.tp.lan
+    - dotnetrest.gmk.lan
+    - dotnetrest.localhost

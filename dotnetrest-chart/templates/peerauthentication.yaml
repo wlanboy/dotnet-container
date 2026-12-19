@@ -1,0 +1,10 @@
+{{- if and (eq .Values.ingress.controller "istio") (.Capabilities.APIVersions.Has "security.istio.io/v1") }}
+# STRICT lehnt unverschlüsselten Sidecar-zu-Sidecar-Traffic im Release-Namespace ab
+apiVersion: security.istio.io/v1
+kind: PeerAuthentication
+metadata:
+  name: default
+spec:
+  mtls:
+    mode: STRICT
+{{- end }}
