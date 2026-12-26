@@ -1,0 +1,38 @@
+# dotnet-container
+
+> Minimale Todo-REST-API `dotnetrest` auf Basis von ASP.NET Core Minimal APIs (.NET 10), gebaut als Native-AOT-Container-Image.
+
+Die API liefert fünf statische Beispiel-Todos aus einem In-Memory-Service, ohne Datenbank. Schreibende Endpunkte (POST, PUT, DELETE) gibt es nicht. Das Repo ist die Referenz für Native AOT, Dockerfile, Konfigurations-Overlay, Health-Checks und Helm-Chart.
+
+Lokal startet die App mit `dotnet run --project dotnetrest` auf `http://localhost:5230` (Development). Das Image lauscht auf Port 8080. Konfiguration kommt aus `appsettings.json`, optional überschrieben durch `/app/config/appsettings.Production.json`, danach Environment-Variablen und Kommandozeilen-Argumente. Außerhalb von Development loggt die App JSON auf die Konsole.
+
+## API
+
+- `GET /todos`: Liste aller Todos als JSON-Array. Felder je Todo: `id` (int), `title` (string), `dueBy` (Datum `YYYY-MM-DD` oder `null`), `isComplete` (bool).
+- `GET /todos/{id}`: einzelnes Todo per ganzzahliger ID als JSON-Objekt, `404` bei unbekannter ID.
+- `GET /health/live`: Liveness-Probe, Antwort `Healthy` als Text.
+- `GET /health/ready`: Readiness-Probe, Antwort `Healthy` als Text.
+- `GET /openapi/v1.json`: OpenAPI-Dokument, nur bei `ASPNETCORE_ENVIRONMENT=Development` gemappt, sonst `404`.
+- `GET /llms.txt`: diese Datei als `text/plain`.
+
+Unbehandelte Fehler liefern einen ProblemDetails-Body nach RFC 7807.
+
+## Dokumentation
+
+- [readme.md](https://github.com/wlanboy/dotnet-container/blob/main/readme.md): Überblick, Endpunkte, Tests, Docker und Kubernetes
+- [docs/README.md](https://github.com/wlanboy/dotnet-container/blob/main/docs/README.md): Index der Detaildokumentation
+- [dotnetrest.md](https://github.com/wlanboy/dotnet-container/blob/main/dotnetrest/dotnetrest.md): Aufbau von Program.cs, csproj, Endpunkten und Konfiguration
+- [Endpunkte und OpenAPI](https://github.com/wlanboy/dotnet-container/blob/main/docs/endpunkte-und-openapi.md): Minimal APIs, TypedResults, OpenAPI nur in Development
+- [Native AOT](https://github.com/wlanboy/dotnet-container/blob/main/docs/native-aot.md): CreateSlimBuilder und JSON-Source-Generator
+- [Konfiguration](https://github.com/wlanboy/dotnet-container/blob/main/docs/konfiguration.md): Overlay unter `/app/config` und Prioritäten
+- [Health-Checks](https://github.com/wlanboy/dotnet-container/blob/main/docs/health-checks.md): Liveness, Readiness und Fehlerbehandlung
+- [Docker-Image](https://github.com/wlanboy/dotnet-container/blob/main/docs/docker-image.md): Multi-Stage-Build mit `sdk:10.0-aot` und `runtime-deps:10.0`
+- [Kubernetes und Helm](https://github.com/wlanboy/dotnet-container/blob/main/docs/kubernetes-helm.md): Deployment mit Istio oder Traefik
+
+## Optional
+
+- [Projektdatei](https://github.com/wlanboy/dotnet-container/blob/main/docs/csproj.md): Schalter in `dotnetrest.csproj`
+- [Logging](https://github.com/wlanboy/dotnet-container/blob/main/docs/logging.md): JSON-Konsolen-Logging
+- [Tests](https://github.com/wlanboy/dotnet-container/blob/main/docs/tests.md): Integrationstests mit xUnit v3 und WebApplicationFactory
+- [CI und Workflows](https://github.com/wlanboy/dotnet-container/blob/main/docs/ci-workflows.md): GitHub-Workflows für Build, Test und Image
+- [Helm-Chart](https://github.com/wlanboy/dotnet-container/blob/main/dotnetrest-chart/dotnetrest-chart.md): Values, Installation und Prüfen

@@ -12,6 +12,8 @@ und Tests beschreibt [dotnetrest/dotnetrest.md](dotnetrest/dotnetrest.md).
 dotnetrest/
 ├── Program.cs                      # App-Setup, Middleware, Health-Check-Wiring
 ├── TodoEndpoints.cs                 # Endpunkt-Definitionen (MapTodoEndpoints)
+├── LlmsTxtEndpoints.cs              # GET /llms.txt aus eingebetteter Ressource
+├── llms.txt                         # Projektbeschreibung für LLMs, im Binary eingebettet
 ├── AppJsonSerializerContext.cs      # JSON-Source-Generator-Context (AOT)
 ├── Todo.cs                          # Todo-Record
 ├── TodoService.cs                   # In-Memory-Datenhaltung (Demo, kein DB-Zugriff)
@@ -41,6 +43,7 @@ dotnetrest-chart/                   # Helm-Chart (Istio, Traefik oder ohne Ingre
 | GET     | `/health/live`   | Liveness-Probe (K8s)            |
 | GET     | `/health/ready`  | Readiness-Probe (K8s)           |
 | GET     | `/openapi/v1.json` | OpenAPI-Doku (nur in Development) |
+| GET     | `/llms.txt`      | Projektbeschreibung für LLMs (`text/plain`, eingebettet aus `dotnetrest/llms.txt`) |
 
 Schreibende Endpunkte (POST/PUT/DELETE) sind aktuell nicht implementiert, die
 `TodoService`-Daten sind rein statisch für Demo-Zwecke.

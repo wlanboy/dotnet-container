@@ -62,5 +62,6 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 });
 
 app.MapTodoEndpoints();
+app.MapLlmsTxtEndpoints();
 
 app.Run();

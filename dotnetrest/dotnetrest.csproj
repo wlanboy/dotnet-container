@@ -48,6 +48,12 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- llms.txt ins Binary einbetten: eine Quelle, landet ohne extra COPY im Image, Abruf per
+         GetManifestResourceStream ist AOT-tauglich (LlmsTxtEndpoints.cs) -->
+    <EmbeddedResource Include="llms.txt" LogicalName="llms.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- CreateSlimBuilder (Program.cs) enthält OpenAPI-Support nicht standardmäßig -> für MapOpenApi manuell nachgezogen.
          Bewusst auch im Production-Binary, der Endpunkt wird nur in Development gemappt (siehe readme.md, Abschnitt OpenAPI). -->
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
